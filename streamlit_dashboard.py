@@ -103,41 +103,93 @@ elif page == "📋 Listar Filas":
     # Campo para filtrar por prefixo
     prefix = st.text_input("Filtrar por prefixo (opcional)", placeholder="minha-fila")
     
+    # Inicializar session_state para as filas
+    if "queues" not in st.session_state:
+        st.session_state.queues = []
+    
     if st.button("🔄 Atualizar Lista"):
         try:
-            queues = sqs_manager.list_queues(prefix)
-            
-            if queues:
-                st.success(f"Encontradas {len(queues)} fila(s)")
-                
-                for i, queue_url in enumerate(queues):
-                    with st.expander(f"Fila {i+1}: {queue_url.split('/')[-1]}"):
-                        st.code(queue_url)
-                        
-                        col1, col2 = st.columns(2)
-                        with col1:
-                            if st.button(f"ℹ️ Info", key=f"info_{i}"):
-                                try:
-                                    queue_name = queue_url.split('/')[-1]
-                                    info = sqs_manager.get_queue_info(queue_name)
-                                    st.json(info)
-                                except Exception as e:
-                                    st.error(f"Erro ao obter informações: {str(e)}")
-                        
-                        with col2:
-                            if st.button(f"🗑️ Deletar", key=f"delete_{i}"):
-                                try:
-                                    queue_name = queue_url.split('/')[-1]
-                                    sqs_manager.delete_queue(queue_name)
-                                    st.success(f"Fila '{queue_name}' deletada!")
-                                    st.rerun()
-                                except Exception as e:
-                                    st.error(f"Erro ao deletar: {str(e)}")
-            else:
-                st.info("📋 Nenhuma fila encontrada")
-                
+            st.session_state.queues = sqs_manager.list_queues(prefix)
+            st.success(f"Encontradas {len(st.session_state.queues)} fila(s)")
         except Exception as e:
             st.error(f"❌ Erro ao listar filas: {str(e)}")
+    
+    # Mostrar filas sempre que existirem
+    if st.session_state.queues:
+        for i, queue_url in enumerate(st.session_state.queues):
+            queue_name = queue_url.split('/')[-1]
+            
+            with st.expander(f"Fila {i+1}: {queue_name}"):
+                st.code(queue_url)
+                
+                # Carregar informações automaticamente
+                try:
+                    info = sqs_manager.get_queue_info(queue_name)
+                    message_counts = sqs_manager.get_queue_message_count(queue_name)
+                    
+                    st.subheader("📊 Informações da Fila")
+                    st.json(info)
+                    
+                    st.subheader("📈 Contadores de Mensagens")
+                    col_count1, col_count2, col_count3, col_count4 = st.columns(4)
+                    
+                    with col_count1:
+                        st.metric("Visíveis", message_counts['visible'])
+                    with col_count2:
+                        st.metric("Invisíveis", message_counts['invisible'])
+                    with col_count3:
+                        st.metric("Atrasadas", message_counts['delayed'])
+                    with col_count4:
+                        st.metric("Total", message_counts['total'])
+                    
+                    # Botões para ações
+                    col_actions1, col_actions2 = st.columns(2)
+                    
+                    with col_actions1:
+                        if st.button("📤 Enviar Mensagem de Teste", key=f"send_test_{i}"):
+                            try:
+                                message_id = sqs_manager.send_test_message(queue_name)
+                                st.success(f"✅ Mensagem de teste enviada! ID: {message_id}")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Erro ao enviar mensagem: {str(e)}")
+                    
+                    with col_actions2:
+                        if st.button("🗑️ Deletar Fila", key=f"delete_{i}"):
+                            try:
+                                sqs_manager.delete_queue(queue_name)
+                                st.success(f"Fila '{queue_name}' deletada!")
+                                # Remover da lista
+                                st.session_state.queues.pop(i)
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Erro ao deletar: {str(e)}")
+                    
+                    # Seção para visualizar mensagens
+                    st.subheader("📋 Mensagens na Fila")
+                    if st.button("👁️ Ver Mensagens", key=f"view_messages_{i}"):
+                        try:
+                            messages = sqs_manager.receive_messages(queue_name, max_messages=5)
+                            
+                            if messages:
+                                for j, msg in enumerate(messages):
+                                    with st.expander(f"Mensagem {j+1}: {msg['MessageId']}"):
+                                        st.json({
+                                            'MessageId': msg['MessageId'],
+                                            'Body': msg['Body'],
+                                            'Attributes': msg['Attributes'],
+                                            'MessageAttributes': msg['MessageAttributes']
+                                        })
+                            else:
+                                st.info("📭 Nenhuma mensagem encontrada na fila")
+                                
+                        except Exception as e:
+                            st.error(f"Erro ao visualizar mensagens: {str(e)}")
+                            
+                except Exception as e:
+                    st.error(f"Erro ao obter informações: {str(e)}")
+    else:
+        st.info("📋 Clique em 'Atualizar Lista' para ver as filas")
 
 # Footer
 st.markdown("---")

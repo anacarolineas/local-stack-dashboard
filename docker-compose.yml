@@ -2,21 +2,35 @@ version: '3.8'
 
 services:
   localstack:
-    image: localstack/localstack:3 
+    image: localstack/localstack:3
     container_name: localstack-main
     ports:
-      # Apenas a porta "edge" é necessária para acessar todos os serviços
       - "4566:4566"
     environment:
-      # A variável DEBUG é opcional, mas útil para ver logs detalhados
       - DEBUG=1
-      # A variável DOCKER_HOST permite que o LocalStack crie outros contêineres (ex: para Lambda)
       - DOCKER_HOST=unix:///var/run/docker.sock
+      - SERVICES=sqs
+      - PERSISTENCE=1
+      - DATA_DIR=/var/lib/localstack
     volumes:
       - "localstack_data:/var/lib/localstack"
       - "/var/run/docker.sock:/var/run/docker.sock"
     networks:
       - localstack-network
+
+  streamlit-dashboard:
+    build: .
+    container_name: streamlit-dashboard
+    ports:
+      - "8501:8501"
+    env_file:
+      - config.env
+    depends_on:
+      - localstack
+    networks:
+      - localstack-network
+    volumes:
+      - ./config.env:/app/config.env:ro
 
 networks:
   localstack-network:

@@ -146,3 +146,111 @@ class SQSManager:
         except Exception as e:
             print(f"Erro ao obter informações da fila '{queue_name}': {str(e)}")
             raise
+
+    def get_queue_message_count(self, queue_name: str) -> Dict:
+        """
+        Obtém a quantidade de mensagens em uma fila
+        
+        Args:
+            queue_name: Nome da fila
+            
+        Returns:
+            Dicionário com contadores de mensagens
+        """
+        try:
+            queue_url = self.sqs_client.get_queue_url(QueueName=queue_name)['QueueUrl']
+            
+            response = self.sqs_client.get_queue_attributes(
+                QueueUrl=queue_url,
+                AttributeNames=['ApproximateNumberOfMessages', 'ApproximateNumberOfMessagesNotVisible', 'ApproximateNumberOfMessagesDelayed']
+            )
+            
+            message_counts = {
+                'visible': int(response['Attributes'].get('ApproximateNumberOfMessages', 0)),
+                'invisible': int(response['Attributes'].get('ApproximateNumberOfMessagesNotVisible', 0)),
+                'delayed': int(response['Attributes'].get('ApproximateNumberOfMessagesDelayed', 0)),
+                'total': int(response['Attributes'].get('ApproximateNumberOfMessages', 0)) + 
+                        int(response['Attributes'].get('ApproximateNumberOfMessagesNotVisible', 0)) + 
+                        int(response['Attributes'].get('ApproximateNumberOfMessagesDelayed', 0))
+            }
+            
+            print(f"Contadores da fila '{queue_name}': {message_counts}")
+            return message_counts
+            
+        except Exception as e:
+            print(f"Erro ao obter contadores da fila '{queue_name}': {str(e)}")
+            raise
+
+    def receive_messages(self, queue_name: str, max_messages: int = 10) -> List[Dict]:
+        """
+        Recebe mensagens de uma fila (sem deletá-las)
+        
+        Args:
+            queue_name: Nome da fila
+            max_messages: Número máximo de mensagens a receber (máx: 10)
+            
+        Returns:
+            Lista de mensagens com detalhes
+        """
+        try:
+            queue_url = self.sqs_client.get_queue_url(QueueName=queue_name)['QueueUrl']
+            
+            response = self.sqs_client.receive_message(
+                QueueUrl=queue_url,
+                MaxNumberOfMessages=min(max_messages, 10),
+                WaitTimeSeconds=1,  # Short polling
+                AttributeNames=['All'],
+                MessageAttributeNames=['All']
+            )
+            
+            messages = []
+            if 'Messages' in response:
+                for msg in response['Messages']:
+                    message_info = {
+                        'MessageId': msg.get('MessageId'),
+                        'ReceiptHandle': msg.get('ReceiptHandle'),
+                        'Body': msg.get('Body'),
+                        'Attributes': msg.get('Attributes', {}),
+                        'MessageAttributes': msg.get('MessageAttributes', {})
+                    }
+                    messages.append(message_info)
+            
+            print(f"Recebidas {len(messages)} mensagens da fila '{queue_name}'")
+            return messages
+            
+        except Exception as e:
+            print(f"Erro ao receber mensagens da fila '{queue_name}': {str(e)}")
+            raise
+
+    def send_test_message(self, queue_name: str, message_body: str = "Mensagem de teste") -> str:
+        """
+        Envia uma mensagem de teste para uma fila
+        
+        Args:
+            queue_name: Nome da fila
+            message_body: Corpo da mensagem
+            
+        Returns:
+            ID da mensagem enviada
+        """
+        try:
+            queue_url = self.sqs_client.get_queue_url(QueueName=queue_name)['QueueUrl']
+            
+            response = self.sqs_client.send_message(
+                QueueUrl=queue_url,
+                MessageBody=message_body,
+                MessageAttributes={
+                    'TestMessage': {
+                        'StringValue': 'true',
+                        'DataType': 'String'
+                    }
+                }
+            )
+            
+            message_id = response['MessageId']
+            print(f"✅ Mensagem de teste enviada para '{queue_name}': {message_id}")
+            return message_id
+            
+        except Exception as e:
+            print(f"Erro ao enviar mensagem de teste para '{queue_name}': {str(e)}")
+            raise
