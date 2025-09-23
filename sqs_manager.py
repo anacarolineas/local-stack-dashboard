@@ -181,6 +181,48 @@ class SQSManager:
             print(f"Erro ao obter contadores da fila '{queue_name}': {str(e)}")
             raise
 
+    def peek_messages(self, queue_name: str, max_messages: int = 10) -> List[Dict]:
+        """
+        Visualiza mensagens de uma fila SEM deletá-las (apenas peek)
+        
+        Args:
+            queue_name: Nome da fila
+            max_messages: Número máximo de mensagens a visualizar (máx: 10)
+            
+        Returns:
+            Lista de mensagens com detalhes
+        """
+        try:
+            queue_url = self.sqs_client.get_queue_url(QueueName=queue_name)['QueueUrl']
+            
+            response = self.sqs_client.receive_message(
+                QueueUrl=queue_url,
+                MaxNumberOfMessages=min(max_messages, 10),
+                WaitTimeSeconds=0,  # Não aguardar
+                AttributeNames=['All'],
+                MessageAttributeNames=['All'],
+                VisibilityTimeout=0  # Tornar mensagens visíveis imediatamente
+            )
+            
+            messages = []
+            if 'Messages' in response:
+                for msg in response['Messages']:
+                    message_info = {
+                        'MessageId': msg.get('MessageId'),
+                        'ReceiptHandle': msg.get('ReceiptHandle'),
+                        'Body': msg.get('Body'),
+                        'Attributes': msg.get('Attributes', {}),
+                        'MessageAttributes': msg.get('MessageAttributes', {})
+                    }
+                    messages.append(message_info)
+            
+            print(f"Visualizadas {len(messages)} mensagens da fila '{queue_name}' (sem deletar)")
+            return messages
+            
+        except Exception as e:
+            print(f"Erro ao visualizar mensagens da fila '{queue_name}': {str(e)}")
+            raise
+
     def receive_messages(self, queue_name: str, max_messages: int = 10) -> List[Dict]:
         """
         Recebe mensagens de uma fila (sem deletá-las)

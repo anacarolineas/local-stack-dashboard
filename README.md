@@ -17,7 +17,7 @@ cd local-stack
 
 ### 2. Execute o projeto
 ```bash
-docker compose up --build
+docker compose up
 ```
 
 ### 3. Acesse o dashboard
@@ -36,7 +36,7 @@ docker compose up --build
 
 ### Iniciar serviços
 ```bash
-docker compose up --build
+docker compose up
 ```
 
 ### Ver logs
